@@ -10,6 +10,7 @@ import {
   StatusBar,
   TextInput,
   Alert,
+  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -24,6 +25,7 @@ import { updateJobDraft } from '../../../redux/slices/jobSheetSlice';
 import DatePickerModal, { formatDisplayDate } from '../../../Components/DatePickerModal';
 import { sanitizeAmount, useFieldNav, FieldNavBar } from '../../../Components/FieldNav';
 import StepNav from '../../../Components/StepNav';
+import { NO_WARRANTY } from '../../../utils/jobWarranty';
 
 export default function CreateJobSheetStep4({ onNavigate }) {
   const nav = useFieldNav();
@@ -55,6 +57,16 @@ export default function CreateJobSheetStep4({ onNavigate }) {
     draftRepair.estimated_delivery_text || '',
   );
   const [datePickerVisible, setDatePickerVisible] = useState(false);
+  // Warranty is OFF by default ("No warranty, no guarantee") for both the service
+  // and the spare parts; the technician switches it on only when they give one.
+  const [serviceWarrantyOn, setServiceWarrantyOn] = useState(!!draftRepair.service_warranty_on);
+  const [serviceWarrantyPeriod, setServiceWarrantyPeriod] = useState(
+    draftRepair.service_warranty_period || '',
+  );
+  const [spareWarrantyOn, setSpareWarrantyOn] = useState(!!draftRepair.spare_warranty_on);
+  const [spareWarrantyPeriod, setSpareWarrantyPeriod] = useState(
+    draftRepair.spare_warranty_period || '',
+  );
 
   const buildRepair = () => ({
     // create_job_sheets takes repair_category as one string: "Display, Battery".
@@ -66,6 +78,10 @@ export default function CreateJobSheetStep4({ onNavigate }) {
     // the backend); keep the raw text separately so this step can restore it.
     estimated_delivery: null,
     estimated_delivery_text: estimatedDelivery,
+    service_warranty_on: serviceWarrantyOn,
+    service_warranty_period: serviceWarrantyOn ? serviceWarrantyPeriod : '',
+    spare_warranty_on: spareWarrantyOn,
+    spare_warranty_period: spareWarrantyOn ? spareWarrantyPeriod : '',
   });
 
   // Android system back runs the same save-draft-then-go-back as the Back button.
@@ -205,6 +221,54 @@ export default function CreateJobSheetStep4({ onNavigate }) {
               />
             </View>
 
+            {/* Warranty: service and spare parts, off by default */}
+            {[
+              {
+                key: 'service',
+                label: 'Service warranty',
+                on: serviceWarrantyOn,
+                setOn: setServiceWarrantyOn,
+                period: serviceWarrantyPeriod,
+                setPeriod: setServiceWarrantyPeriod,
+                navIndex: 2,
+              },
+              {
+                key: 'spare',
+                label: 'Spare part warranty',
+                on: spareWarrantyOn,
+                setOn: setSpareWarrantyOn,
+                period: spareWarrantyPeriod,
+                setPeriod: setSpareWarrantyPeriod,
+                navIndex: 3,
+              },
+            ].map(w => (
+              <View key={w.key} style={styles.formGroup}>
+                <View style={styles.warrantyRow}>
+                  <View style={styles.warrantyTextWrap}>
+                    <Text style={[styles.label, styles.warrantyLabel]}>{w.label}</Text>
+                    <Text style={[styles.warrantyStatus, w.on && styles.warrantyStatusOn]}>
+                      {w.on ? 'Warranty given' : NO_WARRANTY}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={w.on}
+                    onValueChange={w.setOn}
+                    trackColor={{ false: '#E5E7EB', true: '#93B0F5' }}
+                    thumbColor={w.on ? '#2F5DDC' : '#F9FAFB'}
+                  />
+                </View>
+                {w.on && (
+                  <TextInput {...nav.props(w.navIndex)}
+                    style={[styles.input, styles.warrantyInput]}
+                    placeholder="Warranty period, e.g. 3 months"
+                    placeholderTextColor="#D1D5DB"
+                    value={w.period}
+                    onChangeText={w.setPeriod}
+                  />
+                )}
+              </View>
+            ))}
+
             <View style={styles.bottomSpacer} />
           </View>
         </ScrollView>
@@ -224,6 +288,22 @@ export default function CreateJobSheetStep4({ onNavigate }) {
 }
 
 const styles = StyleSheet.create({
+  warrantyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+  },
+  warrantyTextWrap: { flex: 1, paddingRight: 12 },
+  warrantyLabel: { marginBottom: 2 },
+  warrantyStatus: { fontSize: 12, color: '#B45309', fontWeight: '600' },
+  warrantyStatusOn: { color: '#16A34A' },
+  warrantyInput: { marginTop: 10 },
   multiHint: { fontSize: 12, color: '#9CA3AF', marginTop: -2, marginBottom: 8 },
   required: {
     color: '#EF4444',

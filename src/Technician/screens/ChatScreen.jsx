@@ -484,7 +484,7 @@ function Conversation({ peer, me, meName, chat, isChatAdmin }) {
       actions.push({
         text: 'Delete',
         icon: '🗑',
-        subtitle: mineMsg ? undefined : 'Delete as admin',
+        subtitle: mineMsg ? undefined : 'Delete for everyone',
         onPress: () =>
           confirmAction({
             title: 'Delete message?',
@@ -567,7 +567,7 @@ function Conversation({ peer, me, meName, chat, isChatAdmin }) {
       />
       {lockedMe ? (
         <View style={styles.lockedBar}>
-          <Text style={styles.lockedBarText}>🔒 An admin has turned off sending for you in this group.</Text>
+          <Text style={styles.lockedBarText}>🔒 Sending has been turned off for you in this group.</Text>
         </View>
       ) : (
         <>

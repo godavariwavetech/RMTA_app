@@ -22,6 +22,7 @@ import { formatDisplayDate } from '../../../Components/DatePickerModal';
 import { Colors } from '../../../Constants/Colors';
 import { createJobSheet, editJobSheet } from '../../../redux/slices/jobSheetSlice';
 import StepNav from '../../../Components/StepNav';
+import { warrantyText } from '../../../utils/jobWarranty';
 
 export default function CreateJobSheetStep7({ onNavigate }) {
   const dispatch = useDispatch();
@@ -47,6 +48,9 @@ export default function CreateJobSheetStep7({ onNavigate }) {
 
   const complaint = repair.problem_description || '—';
   const estimate = repair.estimated_cost || '—';
+  // Off unless the technician switched it on in step 4.
+  const serviceWarranty = warrantyText(repair.service_warranty_on, repair.service_warranty_period);
+  const spareWarranty = warrantyText(repair.spare_warranty_on, repair.spare_warranty_period);
   const delivery = formatDisplayDate(repair.estimated_delivery_text) || repair.estimated_delivery_text || '—';
 
   // Prefer a real uploaded photo for the preview; fall back to the sample image.
@@ -127,6 +131,8 @@ export default function CreateJobSheetStep7({ onNavigate }) {
       problem_description: repair.problem_description || '',
       estimated_cost: repair.estimated_cost || '',
       estimated_delivery: repair.estimated_delivery_text || '',
+      service_warranty: serviceWarranty,
+      spare_warranty: spareWarranty,
       devicelock: access.lock_type && access.lock_type !== 'none' ? access.unlock_value || '' : '',
       // Photos are only sent when creating; editing a job can't change them.
       ...(editJob
@@ -265,6 +271,16 @@ export default function CreateJobSheetStep7({ onNavigate }) {
               <View style={styles.detailRow}>
                 <Text style={styles.detailLabel}>Delivery</Text>
                 <Text style={styles.detailValue}>{delivery}</Text>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Service warranty</Text>
+                <Text style={styles.detailValue}>{serviceWarranty}</Text>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Spare part warranty</Text>
+                <Text style={styles.detailValue}>{spareWarranty}</Text>
               </View>
             </View>
 

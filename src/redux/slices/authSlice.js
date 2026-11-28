@@ -329,7 +329,7 @@ export const loginUser = createAsyncThunk(
           code: 'ACCOUNT_DELETED',
           message: isTechnician
             ? 'Your account has been deleted by your shop owner. Please contact them to get access again.'
-            : 'Your account has been deleted. Please contact the RMTA administrator.',
+            : 'Your account has been deleted. Please contact RMTA support.',
         });
       }
 

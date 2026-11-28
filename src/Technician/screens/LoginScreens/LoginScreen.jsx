@@ -196,14 +196,14 @@ export default function LoginScreen({ onNavigate, initialMode }) {
         // expired / suspended / rejected / unknown
         setLoginError(
           status
-            ? `Your account is "${status}". Please contact the administrator.`
-            : 'We could not verify your account status. Please try again or contact the RMTA administrator.',
+            ? `Your account is "${status}". Please contact RMTA support.`
+            : 'We could not verify your account status. Please try again or contact RMTA support.',
         );
         showMessageModal(
           'Unable to sign in',
           status
-            ? `Your account is "${status}". Please contact the administrator.`
-            : 'We could not verify your account status. Please try again or contact the RMTA administrator.',
+            ? `Your account is "${status}". Please contact RMTA support.`
+            : 'We could not verify your account status. Please try again or contact RMTA support.',
         );
       }
     } else {
@@ -426,7 +426,7 @@ export default function LoginScreen({ onNavigate, initialMode }) {
             {!!loginError && <Text style={styles.loginError}>{loginError}</Text>}
 
             {/* Forgot Password — plain text link (hidden for now; set SHOW_FORGOT_PASSWORD to true to bring it back) */}
-            {SHOW_FORGOT_PASSWORD && loginMode !== 'admin' && (
+            {/* {SHOW_FORGOT_PASSWORD && loginMode !== 'admin' && (
               <TouchableOpacity
                 style={styles.forgotPasswordContainer}
                 onPress={handleForgotPassword}
@@ -434,10 +434,11 @@ export default function LoginScreen({ onNavigate, initialMode }) {
               >
                 <Text style={styles.forgotPasswordText}>{t('forgotPassword')}</Text>
               </TouchableOpacity>
-            )}
+            )} */}
 
-            {/* Admin Access forgot password — mobile + new password, no OTP. */}
-            {loginMode === 'admin' && (
+            {/* Admin Access forgot password — mobile + new password, no OTP.
+                Commented out for now; uncomment to bring it back. */}
+            {/* {loginMode === 'admin' && (
               <TouchableOpacity
                 style={styles.forgotPasswordContainer}
                 onPress={handleOpenAdminForgotPassword}
@@ -445,7 +446,7 @@ export default function LoginScreen({ onNavigate, initialMode }) {
               >
                 <Text style={styles.forgotPasswordText}>{t('forgotPassword')}</Text>
               </TouchableOpacity>
-            )}
+            )} */}
 
             {/* Register link — Admin tab only. Technicians don't self-register;
                an admin creates their account, then they log in from the
@@ -535,7 +536,7 @@ export default function LoginScreen({ onNavigate, initialMode }) {
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Forgot password</Text>
             <Text style={styles.modalMessage}>
-              Enter your mobile number and a new password for your admin account.
+              Enter your mobile number and a new password for your union member account.
             </Text>
 
             <View style={styles.fieldContainer}>

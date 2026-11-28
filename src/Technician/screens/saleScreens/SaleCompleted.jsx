@@ -16,6 +16,11 @@ import {
 } from '../../../utils/responsive';
 
 import { Colors } from '../../../Constants/Colors';
+import {
+  accessoriesTotal,
+  cleanAccessories,
+  formatRupees,
+} from '../../../utils/saleAccessories';
 
 export default function SaleCompleted({ onNavigate, buyerData, deviceData, saleData, invoiceId }) {
   const handleViewSaleHistory = () => {
@@ -32,6 +37,11 @@ export default function SaleCompleted({ onNavigate, buyerData, deviceData, saleD
 
   const deviceTitle = `${deviceData?.brand || 'Device'} ${deviceData?.model || ''}`;
   const buyerName = buyerData?.buyerName || 'N/A';
+  const accessoriesOnly = !!saleData?.accessoriesOnly;
+  const accessories = cleanAccessories(saleData?.accessories);
+  const totalAmount =
+    (accessoriesOnly ? 0 : Number(saleData?.devicePrice ?? saleData?.salePrice) || 0) +
+    accessoriesTotal(accessories);
 
   return (
     <>
@@ -98,14 +108,25 @@ export default function SaleCompleted({ onNavigate, buyerData, deviceData, saleD
                   <Text style={styles.receiptValue}>{buyerName}</Text>
                 </View>
 
-                <View style={styles.receiptRow}>
-                  <Text style={styles.receiptLabel}>Device</Text>
-                  <Text style={styles.receiptValue}>{deviceTitle}</Text>
-                </View>
+                {!accessoriesOnly && (
+                  <View style={styles.receiptRow}>
+                    <Text style={styles.receiptLabel}>Device</Text>
+                    <Text style={styles.receiptValue}>{deviceTitle}</Text>
+                  </View>
+                )}
+
+                {accessories.length > 0 ? (
+                  <View style={styles.receiptRow}>
+                    <Text style={styles.receiptLabel}>Accessories</Text>
+                    <Text style={styles.receiptValue}>
+                      {accessories.map(a => `${a.name} × ${a.qty}`).join(', ')}
+                    </Text>
+                  </View>
+                ) : null}
 
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>Amount</Text>
-                  <Text style={styles.receiptValue}>₹{saleData?.salePrice}</Text>
+                  <Text style={styles.receiptValue}>{formatRupees(totalAmount)}</Text>
                 </View>
               </View>
             </View>
@@ -284,6 +305,9 @@ const styles = StyleSheet.create({
   },
   receiptValue: {
     fontSize: 14,
+    flexShrink: 1,
+    textAlign: 'right',
+    marginLeft: 12,
     color: '#1F2937',
     fontWeight: '600',
   },

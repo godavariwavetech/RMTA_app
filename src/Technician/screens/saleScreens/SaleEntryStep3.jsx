@@ -26,6 +26,22 @@ import { postJson } from '../../../redux/slices/authSlice';
 import { updateSaleDraft, resetSaleDraft } from '../../../redux/slices/saleSlice';
 import { sanitizeAmount, useFieldNav, FieldNavBar } from '../../../Components/FieldNav';
 import StepNav from '../../../Components/StepNav';
+import {
+  ACCESSORY_PRESETS,
+  accessoriesSummary,
+  accessoriesTotal,
+  accessoryLineTotal,
+  cleanAccessories,
+  formatRupees,
+} from '../../../utils/saleAccessories';
+
+let accessoryKeySeed = 0;
+const newAccessory = (name = '') => ({
+  key: `acc-${Date.now()}-${accessoryKeySeed++}`,
+  name,
+  qty: 1,
+  price: '',
+});
 
 export default function SaleEntryStep3({ onNavigate, buyerData, deviceData }) {
   const nav = useFieldNav();
@@ -36,7 +52,9 @@ export default function SaleEntryStep3({ onNavigate, buyerData, deviceData }) {
   // nav params (e.g. navigating back from step 4, which doesn't re-send them).
   const draft = useSelector(state => state.sale.draft) || {};
   const buyer = buyerData || draft.buyer || {};
-  const device = deviceData || draft.device || {};
+  // Chosen on step 2: selling only chargers/covers/etc., no phone.
+  const accessoriesOnly = !!draft.accessoriesOnly;
+  const device = accessoriesOnly ? {} : deviceData || draft.device || {};
   const draftSale = draft.sale || {};
   const [submitting, setSubmitting] = useState(false);
   const [formData, setFormData] = useState({
@@ -44,7 +62,28 @@ export default function SaleEntryStep3({ onNavigate, buyerData, deviceData }) {
     paymentMode: draftSale.paymentMode || 'cash', // 'cash', 'upi', 'bank'
     transactionId: draftSale.transactionId || '',
     warranty: draftSale.warranty || '',
+    accessories:
+      Array.isArray(draftSale.accessories) && draftSale.accessories.length
+        ? draftSale.accessories
+        : accessoriesOnly
+        ? [newAccessory('')]
+        : [],
   });
+
+  const updateAccessories = fn =>
+    setFormData(prev => ({ ...prev, accessories: fn(prev.accessories || []) }));
+  const addAccessory = name => updateAccessories(list => [...list, newAccessory(name)]);
+  const removeAccessory = key => updateAccessories(list => list.filter(a => a.key !== key));
+  const changeAccessory = (key, field, value) =>
+    updateAccessories(list => list.map(a => (a.key === key ? { ...a, [field]: value } : a)));
+  const changeAccessoryQty = (key, delta) =>
+    updateAccessories(list =>
+      list.map(a => (a.key === key ? { ...a, qty: Math.max(1, (Number(a.qty) || 1) + delta) } : a)),
+    );
+
+  const devicePrice = accessoriesOnly ? 0 : Number(formData.salePrice) || 0;
+  const accTotal = accessoriesTotal(formData.accessories);
+  const grandTotal = devicePrice + accTotal;
 
   const handleInputChange = (field, value) => {
     setFormData(prev => ({
@@ -72,15 +111,57 @@ export default function SaleEntryStep3({ onNavigate, buyerData, deviceData }) {
     setTried(true);
     dispatch(updateSaleDraft({ sale: formData }));
 
+    // Half-filled accessory rows (no name or no price) would silently drop off
+    // the invoice — make the user finish or remove them instead.
+    const incomplete = (formData.accessories || []).some(
+      a => !String(a.name || '').trim() || !(Number(a.price) > 0),
+    );
+    if (incomplete) {
+      Alert.alert('Accessory details missing', 'Enter a name and price for each accessory, or remove it.');
+      return;
+    }
+    const accessories = cleanAccessories(formData.accessories);
+    if (accessoriesOnly && accessories.length === 0) {
+      Alert.alert('No items added', 'Add at least one accessory to sell.');
+      return;
+    }
+    const accSummary = accessoriesSummary(accessories);
+    // Accessories are also written into the sale notes so they show up in
+    // sale history / transaction details even if the server doesn't store the
+    // separate accessories fields.
+    const notes = [formData.warranty, accSummary && `Accessories: ${accSummary}`]
+      .filter(Boolean)
+      .join('\n');
+    const saleData = {
+      ...formData,
+      accessories,
+      accessoriesOnly,
+      salePrice: accessoriesOnly ? '' : formData.salePrice,
+      devicePrice: String(devicePrice),
+      accessoriesTotal: String(accTotal),
+      totalAmount: String(grandTotal),
+    };
+
     // deviceData.id is the purchase/inventory record's id (from
     // inventory_list / search_purchase), used here as purchase_id.
     const payload = {
       member_id: user.member_id,
-      purchase_id: device?.id,
+      // No inventory phone on an accessories-only sale.
+      purchase_id: accessoriesOnly ? null : device?.id,
+      sale_type: accessoriesOnly ? 'accessories' : 'device',
       buyer_id: buyer?.customer_id,
-      sale_price: formData.salePrice || '0',
+      // sale_price is the full amount collected (device + accessories).
+      sale_price: String(grandTotal || 0),
+      device_price: String(devicePrice),
+      accessories: accessories.map(a => ({
+        name: a.name,
+        quantity: a.qty,
+        unit_price: String(Number(a.price) || 0),
+        total: String(accessoryLineTotal(a)),
+      })),
+      accessories_total: String(accTotal),
       payment_mode: formData.paymentMode || 'cash',
-      warranty_notes: formData.warranty || null,
+      warranty_notes: notes || null,
     };
     console.log(
       `[Sale][Step3] create_sale_sheets POST ${ENDPOINTS.CREATE_SALE} payload →`,
@@ -102,7 +183,7 @@ export default function SaleEntryStep3({ onNavigate, buyerData, deviceData }) {
       onNavigate('saleEntryStep4', {
         buyerData: buyer,
         deviceData: device,
-        saleData: formData,
+        saleData,
         sale: data.data,
       });
     } catch (err) {
@@ -156,6 +237,8 @@ export default function SaleEntryStep3({ onNavigate, buyerData, deviceData }) {
 
           {/* Form Content */}
           <View style={styles.content}>
+            {!accessoriesOnly && (
+            <>
             {/* Device Summary Card */}
             <View style={styles.deviceCard}>
               <ViewableImage
@@ -172,7 +255,7 @@ export default function SaleEntryStep3({ onNavigate, buyerData, deviceData }) {
             {/* Sale Price Field */}
             <View style={styles.formGroup}>
               <Text style={styles.label}>
-                Sale Price {/* <Text style={styles.required}>*</Text> */}
+                Device Sale Price {/* <Text style={styles.required}>*</Text> */}
               </Text>
               <View style={[styles.priceInputContainer, tried && !(Number(formData.salePrice) > 0) && styles.inputError]}>
                 <Text style={styles.currencySymbol}>₹</Text>
@@ -186,6 +269,95 @@ export default function SaleEntryStep3({ onNavigate, buyerData, deviceData }) {
                 />
               </View>
             </View>
+            </>
+            )}
+
+            {/* Accessories sold with the device, or on their own */}
+            <View style={styles.formGroup}>
+              <Text style={styles.label}>
+                {accessoriesOnly ? 'Accessories' : 'Accessories (optional)'}
+              </Text>
+              <View style={styles.chipRow}>
+                {ACCESSORY_PRESETS.map(name => (
+                  <TouchableOpacity key={name} style={styles.chip} onPress={() => addAccessory(name)}>
+                    <Text style={styles.chipText}>+ {name}</Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity style={styles.chip} onPress={() => addAccessory('')}>
+                  <Text style={styles.chipText}>+ Other</Text>
+                </TouchableOpacity>
+              </View>
+
+              {(formData.accessories || []).map((acc, idx) => {
+                const nameMissing = tried && !String(acc.name || '').trim();
+                const priceMissing = tried && !(Number(acc.price) > 0);
+                return (
+                  <View key={acc.key} style={styles.accessoryCard}>
+                    <View style={styles.accessoryTopRow}>
+                      <TextInput {...nav.props(10 + idx * 2)}
+                        style={[styles.input, styles.accessoryName, nameMissing && styles.inputError]}
+                        placeholder="Item name"
+                        placeholderTextColor="#9CA3AF"
+                        value={acc.name}
+                        onChangeText={v => changeAccessory(acc.key, 'name', v)}
+                      />
+                      <TouchableOpacity onPress={() => removeAccessory(acc.key)} style={styles.removeButton}>
+                        <Text style={styles.removeButtonText}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.accessoryBottomRow}>
+                      <View style={styles.qtyStepper}>
+                        <TouchableOpacity onPress={() => changeAccessoryQty(acc.key, -1)} style={styles.qtyButton}>
+                          <Text style={styles.qtyButtonText}>−</Text>
+                        </TouchableOpacity>
+                        <Text style={styles.qtyValue}>{acc.qty}</Text>
+                        <TouchableOpacity onPress={() => changeAccessoryQty(acc.key, 1)} style={styles.qtyButton}>
+                          <Text style={styles.qtyButtonText}>+</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <View style={[styles.priceInputContainer, styles.accessoryPrice, priceMissing && styles.inputError]}>
+                        <Text style={styles.currencySymbolSmall}>₹</Text>
+                        <TextInput {...nav.props(11 + idx * 2)}
+                          style={styles.priceInput}
+                          placeholder="Price each"
+                          placeholderTextColor="#9CA3AF"
+                          value={String(acc.price)}
+                          onChangeText={v => changeAccessory(acc.key, 'price', sanitizeAmount(v))}
+                          keyboardType="decimal-pad"
+                        />
+                      </View>
+                    </View>
+                    {acc.qty > 1 && Number(acc.price) > 0 ? (
+                      <Text style={styles.accessoryLineTotal}>
+                        {acc.qty} × {formatRupees(acc.price)} = {formatRupees(accessoryLineTotal(acc))}
+                      </Text>
+                    ) : null}
+                  </View>
+                );
+              })}
+            </View>
+
+            {/* Totals */}
+            {(formData.accessories || []).length > 0 && (
+              <View style={styles.totalsCard}>
+                {!accessoriesOnly && (
+                  <>
+                    <View style={styles.totalsRow}>
+                      <Text style={styles.totalsLabel}>Device</Text>
+                      <Text style={styles.totalsValue}>{formatRupees(devicePrice)}</Text>
+                    </View>
+                    <View style={styles.totalsRow}>
+                      <Text style={styles.totalsLabel}>Accessories</Text>
+                      <Text style={styles.totalsValue}>{formatRupees(accTotal)}</Text>
+                    </View>
+                  </>
+                )}
+                <View style={[styles.totalsRow, styles.totalsGrandRow]}>
+                  <Text style={styles.totalsGrandLabel}>Total</Text>
+                  <Text style={styles.totalsGrandValue}>{formatRupees(grandTotal)}</Text>
+                </View>
+              </View>
+            )}
 
             {/* Payment Mode Selection */}
             <View style={styles.formGroup}>
@@ -513,6 +685,138 @@ const styles = StyleSheet.create({
     fontSize: wp('3%'),
     color: '#0284C7',
     fontWeight: '500',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: wp('2%'),
+    marginBottom: hp('0.5%'),
+  },
+  chip: {
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    borderRadius: wp('5%'),
+    paddingHorizontal: wp('3%'),
+    paddingVertical: hp('0.7%'),
+    backgroundColor: '#FFFFFF',
+  },
+  chipText: {
+    fontSize: wp('3.1%'),
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  accessoryCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: wp('2.5%'),
+    padding: wp('3%'),
+    marginTop: hp('1%'),
+  },
+  accessoryTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: hp('1%'),
+  },
+  accessoryName: {
+    flex: 1,
+  },
+  removeButton: {
+    marginLeft: wp('2%'),
+    width: wp('9%'),
+    height: wp('9%'),
+    borderRadius: wp('4.5%'),
+    backgroundColor: '#FEE2E2',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  removeButtonText: {
+    color: '#DC2626',
+    fontWeight: '700',
+    fontSize: wp('3.5%'),
+  },
+  accessoryBottomRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  qtyStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: wp('2.5%'),
+    backgroundColor: '#FFFFFF',
+    marginRight: wp('3%'),
+  },
+  qtyButton: {
+    paddingHorizontal: wp('3.5%'),
+    paddingVertical: hp('1.2%'),
+  },
+  qtyButtonText: {
+    fontSize: wp('4.5%'),
+    color: Colors.primary,
+    fontWeight: '700',
+  },
+  qtyValue: {
+    minWidth: wp('6%'),
+    textAlign: 'center',
+    fontSize: wp('3.8%'),
+    fontWeight: '600',
+    color: '#1F2937',
+  },
+  accessoryPrice: {
+    flex: 1,
+  },
+  currencySymbolSmall: {
+    fontSize: wp('4%'),
+    fontWeight: '600',
+    color: '#1F2937',
+    marginRight: wp('1.5%'),
+  },
+  accessoryLineTotal: {
+    marginTop: hp('0.8%'),
+    fontSize: wp('3%'),
+    color: '#6B7280',
+    textAlign: 'right',
+  },
+  totalsCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    borderRadius: wp('2.5%'),
+    paddingHorizontal: wp('4%'),
+    paddingVertical: hp('1%'),
+    marginBottom: hp('2%'),
+  },
+  totalsRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: hp('0.6%'),
+  },
+  totalsLabel: {
+    fontSize: 13,
+    color: '#6B7280',
+  },
+  totalsValue: {
+    fontSize: 13,
+    color: '#1F2937',
+    fontWeight: '600',
+  },
+  totalsGrandRow: {
+    borderTopWidth: 1,
+    borderTopColor: '#E5E7EB',
+    marginTop: hp('0.5%'),
+    paddingTop: hp('1%'),
+  },
+  totalsGrandLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#1F2937',
+  },
+  totalsGrandValue: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   bottomSpacer: {
     height: hp('2%'),

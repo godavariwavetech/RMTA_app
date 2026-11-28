@@ -28,6 +28,10 @@ import { confirmAction } from '../../utils/appModal';
 import { sanitizeAmount } from '../../Components/FieldNav';
 import { setActiveJob, startJobEdit, jobToDraft } from '../../redux/slices/jobSheetSlice';
 import useRefresh from '../../utils/useRefresh';
+import PdfSizeModal from '../../Components/PdfSizeModal';
+import { shareReceiptPdf, askSendReadyToDeliver } from '../../utils/jobSheetPdf';
+import { useMemberProfile } from '../../utils/useAccountProfile';
+import { jobWarranty } from '../../utils/jobWarranty';
 
 const STATUS_META = {
   draft: { label: 'Draft', color: '#9CA3AF', bg: '#F3F4F6' },
@@ -79,6 +83,10 @@ export default function JobDetailsScreen({ onNavigate, jobId, jobSummary }) {
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [enteredOtp, setEnteredOtp] = useState('');
   const [otpError, setOtpError] = useState('');
+  // The shop's own details head the receipt and the "ready to deliver" message.
+  const shopProfile = useMemberProfile();
+  const [receiptSizeVisible, setReceiptSizeVisible] = useState(false);
+  const [receiptBusy, setReceiptBusy] = useState(false);
 
   useEffect(() => {
     if (!job) return;
@@ -272,12 +280,28 @@ export default function JobDetailsScreen({ onNavigate, jobId, jobSummary }) {
           : data && data.completed_status != null
           ? Number(data.completed_status)
           : nextStatus;
-      setJob(prev => ({
-        ...(prev || {}),
+      const updated = {
+        ...j,
         ...extraFields,
+        ...(nextStatus === 3 && finalAmount ? { final_cost: String(finalAmount) } : {}),
+        ...(returned >= 3 && !j.completed_at ? { completed_at: new Date().toISOString() } : {}),
         completed_status: returned,
         ...(returned === 4 ? { status: 'completed' } : {}),
-      }));
+        ...(returned === 2 ? { status: 'ready' } : {}),
+      };
+      setJob(prev => ({ ...(prev || {}), ...updated }));
+      // Repair done: offer to tell the customer the handset is ready.
+      // Handed over / returned: offer the receipt with the amount received.
+      if (returned === 2) {
+        askSendReadyToDeliver(updated, shopProfile);
+      } else if (returned === 3 || returned === 4) {
+        confirmAction({
+          title: 'Send receipt to customer?',
+          message: 'Share the receipt showing the job is done and the amount received.',
+          confirmText: 'Share receipt',
+          onConfirm: () => setReceiptSizeVisible(true),
+        });
+      }
       dispatch(
         setActiveJob({
           id: targetJobId,
@@ -443,6 +467,22 @@ export default function JobDetailsScreen({ onNavigate, jobId, jobSummary }) {
   };
 
   const tabs = ['Overview', 'Repair', 'Timeline'];
+
+  const shareReceipt = async sizeKey => {
+    setReceiptBusy(true);
+    try {
+      const result = await shareReceiptPdf(
+        { ...j, id: j.id || (jobSummary && jobSummary.id) || jobId },
+        sizeKey,
+        shopProfile,
+      );
+      if (result.saved) alert(`Receipt saved to:\n${result.filePath}`);
+    } catch (err) {
+      alert((err && err.message) || 'Could not create the receipt. Please try again.');
+    } finally {
+      setReceiptBusy(false);
+    }
+  };
 
   // Build the view model from the fetched job.
   const j = job || {};
@@ -749,6 +789,8 @@ export default function JobDetailsScreen({ onNavigate, jobId, jobSummary }) {
                       ['Complaint', j.problem_description],
                       ...(repairStatus === 4 ? [['Return reason', j.reason]] : []),
                       ['Technician notes', j.technician_notes],
+                      ['Service warranty', jobWarranty(j).service],
+                      ['Spare part warranty', jobWarranty(j).spare],
                     ],
                   },
                   {
@@ -926,9 +968,43 @@ export default function JobDetailsScreen({ onNavigate, jobId, jobSummary }) {
           </View>
         </ScrollView>
 
-        {/* Start Repair Button */}
-        {!!job && !!REPAIR_STAGES[repairStatus] && (
+        {/* Finished job: share the receipt (job done, amount received). */}
+        {!!job && (repairStatus === 3 || repairStatus === 4 || j.status === 'completed') && (
           <View style={styles.buttonContainer}>
+            <TouchableOpacity
+              style={styles.startButton}
+              disabled={receiptBusy}
+              onPress={() => setReceiptSizeVisible(true)}
+            >
+              {receiptBusy ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.startButtonText}>🧾  Send receipt to customer</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        )}
+
+        <PdfSizeModal
+          visible={receiptSizeVisible}
+          onSelect={sizeKey => {
+            setReceiptSizeVisible(false);
+            shareReceipt(sizeKey);
+          }}
+          onClose={() => setReceiptSizeVisible(false)}
+        />
+
+        {/* Start Repair Button */}
+        {!!job && !!REPAIR_STAGES[repairStatus] && j.status !== 'completed' && (
+          <View style={styles.buttonContainer}>
+            {repairStatus === 2 && (
+              <TouchableOpacity
+                style={styles.readyButton}
+                onPress={() => askSendReadyToDeliver(j, shopProfile)}
+              >
+                <Text style={styles.readyButtonText}>📲  Send "ready to deliver" to customer</Text>
+              </TouchableOpacity>
+            )}
             {repairStatus === 1 ? (
               <View style={styles.repairActionRow}>
                 <TouchableOpacity
@@ -1513,6 +1589,16 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     color: '#1F2937',
   },
+  readyButton: {
+    borderWidth: 1.5,
+    borderColor: '#2F5DDC',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+    marginBottom: 10,
+    backgroundColor: '#F8FAFF',
+  },
+  readyButtonText: { color: '#2F5DDC', fontSize: 15, fontWeight: '700' },
   amountBox: {
     flexDirection: 'row',
     alignItems: 'center',

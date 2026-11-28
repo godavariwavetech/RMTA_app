@@ -54,13 +54,13 @@ export default function StatusPendingScreen({ onNavigate }) {
           </Text>
 
           <Text style={styles.subMessage}>
-            You'll be able to sign in once an administrator approves your
+            You'll be able to sign in once RMTA approves your
             membership.
           </Text>
 
           <View style={styles.statusPill}>
             <View style={styles.statusDot} />
-            <Text style={styles.statusPillText}>Awaiting admin approval</Text>
+            <Text style={styles.statusPillText}>Awaiting RMTA approval</Text>
           </View>
         </View>
 

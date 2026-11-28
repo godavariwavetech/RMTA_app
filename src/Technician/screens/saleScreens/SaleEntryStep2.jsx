@@ -54,6 +54,9 @@ export default function SaleEntryStep2({ onNavigate, buyerData }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedDevice, setSelectedDevice] = useState(draftDevice || null);
+  // Selling only chargers/covers/etc. — no phone from inventory involved.
+  const draftAccessoriesOnly = useSelector(state => !!state.sale.draft.accessoriesOnly);
+  const [accessoriesOnly, setAccessoriesOnly] = useState(draftAccessoriesOnly);
   const [inventoryDevices, setInventoryDevices] = useState([]);
   const [searchResults, setSearchResults] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -146,20 +149,28 @@ export default function SaleEntryStep2({ onNavigate, buyerData }) {
     setSelectedDevice(device);
   };
 
+  const canContinue = accessoriesOnly || !!selectedDevice;
+
   const handleContinue = () => {
-    if (selectedDevice && onNavigate) {
-      console.log('[Sale][Step2] device selected →', selectedDevice);
-      dispatch(updateSaleDraft({ device: selectedDevice }));
-      onNavigate('saleEntryStep3', {
-        buyerData: buyerData,
-        deviceData: selectedDevice,
-      });
+    if (!onNavigate || !canContinue) return;
+    if (accessoriesOnly) {
+      console.log('[Sale][Step2] accessories-only sale');
+      dispatch(updateSaleDraft({ accessoriesOnly: true, device: null }));
+      onNavigate('saleEntryStep3', { buyerData: buyerData, deviceData: null });
+      return;
     }
+    console.log('[Sale][Step2] device selected →', selectedDevice);
+    dispatch(updateSaleDraft({ accessoriesOnly: false, device: selectedDevice }));
+    onNavigate('saleEntryStep3', {
+      buyerData: buyerData,
+      deviceData: selectedDevice,
+    });
   };
 
   // Android system back runs the same save-draft-then-go-back as the Back button.
   useScreenBack(() => handleBackPress());
   const handleBackPress = () => {
+    dispatch(updateSaleDraft({ accessoriesOnly }));
     if (selectedDevice) dispatch(updateSaleDraft({ device: selectedDevice }));
     if (onNavigate) {
       onNavigate('goBack');
@@ -257,6 +268,38 @@ export default function SaleEntryStep2({ onNavigate, buyerData }) {
             <View style={[styles.progressBar, { width: '33.33%' }]} />
           </View>
 
+          {/* What is being sold */}
+          <View style={styles.modeToggle}>
+            <TouchableOpacity
+              style={[styles.modeButton, !accessoriesOnly && styles.modeButtonActive]}
+              onPress={() => setAccessoriesOnly(false)}
+            >
+              <Text style={[styles.modeButtonText, !accessoriesOnly && styles.modeButtonTextActive]}>
+                Phone from inventory
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.modeButton, accessoriesOnly && styles.modeButtonActive]}
+              onPress={() => setAccessoriesOnly(true)}
+            >
+              <Text style={[styles.modeButtonText, accessoriesOnly && styles.modeButtonTextActive]}>
+                Accessories only
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          {accessoriesOnly ? (
+            <View style={styles.content}>
+              <View style={styles.detailsSection}>
+                <Text style={styles.detailsTitle}>Accessories only sale</Text>
+                <Text style={styles.accessoriesInfoText}>
+                  Sell chargers, cables, earphones, covers, tempered glass and other items
+                  without a phone. Tap Next to add the items and their prices.
+                </Text>
+              </View>
+            </View>
+          ) : (
+          <>
           {/* Device Banner */}
           <View style={styles.bannerContainer}>
             {selectedDevice ? (
@@ -312,6 +355,8 @@ export default function SaleEntryStep2({ onNavigate, buyerData }) {
 
             <View style={styles.bottomSpacer} />
           </View>
+          </>
+          )}
         </ScrollView>
 
         {/* Continue Button */}
@@ -320,10 +365,10 @@ export default function SaleEntryStep2({ onNavigate, buyerData }) {
           <TouchableOpacity
             style={[
               styles.continueButton,
-              !selectedDevice && styles.continueButtonDisabled,
+              !canContinue && styles.continueButtonDisabled,
             ]}
             onPress={handleContinue}
-            disabled={!selectedDevice}
+            disabled={!canContinue}
           >
             <Text style={styles.continueButtonText}>Next</Text>
           </TouchableOpacity>
@@ -400,6 +445,38 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: '#2F5DDC',
     borderRadius: 2,
+  },
+  modeToggle: {
+    flexDirection: 'row',
+    marginHorizontal: wp('5%'),
+    marginBottom: hp('2%'),
+    gap: wp('3%'),
+  },
+  modeButton: {
+    flex: 1,
+    paddingVertical: hp('1.4%'),
+    borderWidth: 1,
+    borderColor: '#D1D5DB',
+    borderRadius: wp('2.5%'),
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+  },
+  modeButtonActive: {
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+  },
+  modeButtonText: {
+    fontSize: wp('3.4%'),
+    fontWeight: '600',
+    color: '#374151',
+  },
+  modeButtonTextActive: {
+    color: '#FFFFFF',
+  },
+  accessoriesInfoText: {
+    fontSize: 13,
+    color: '#6B7280',
+    lineHeight: 19,
   },
   bannerContainer: {
     marginHorizontal: wp('5%'),

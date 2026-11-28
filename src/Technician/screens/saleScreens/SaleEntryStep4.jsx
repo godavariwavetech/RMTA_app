@@ -28,6 +28,16 @@ import { shopInfoFrom } from '../../../utils/shopInfo';
 
 import { Colors } from '../../../Constants/Colors';
 import StepNav from '../../../Components/StepNav';
+import {
+  accessoriesSummary,
+  accessoriesTotal,
+  accessoryLineTotal,
+  cleanAccessories,
+  formatRupees,
+} from '../../../utils/saleAccessories';
+
+const escapeHtml = s =>
+  String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export default function SaleEntryStep4({ onNavigate, buyerData, deviceData, saleData, sale: saleResult }) {
   const user = useSelector(state => state.auth.user) || {};
@@ -35,8 +45,13 @@ export default function SaleEntryStep4({ onNavigate, buyerData, deviceData, sale
   // truth so the invoice survives param resets (reloads / back-and-forth).
   const draft = useSelector(state => state.sale.draft) || {};
   const buyer = buyerData || draft.buyer || {};
-  const device = deviceData || draft.device || {};
   const sale = saleData || draft.sale || {};
+  // Accessories-only sale (no phone): hide the device / IMEI / device-price rows.
+  const accessoriesOnly = !!sale.accessoriesOnly;
+  const device = accessoriesOnly ? {} : deviceData || draft.device || {};
+  const accessories = cleanAccessories(sale.accessories);
+  const devicePrice = accessoriesOnly ? 0 : Number(sale.devicePrice ?? sale.salePrice) || 0;
+  const totalAmount = devicePrice + accessoriesTotal(accessories);
 
   const [invoiceId] = useState('INV-20261007-001'); // Mock invoice ID
   const [invoiceDate] = useState(new Date().toLocaleDateString('en-IN', {
@@ -70,9 +85,15 @@ export default function SaleEntryStep4({ onNavigate, buyerData, deviceData, sale
         <h2 style="border-bottom: 1px solid #E5E7EB; padding-bottom: 8px;">Invoice</h2>
         <table style="width: 100%; border-collapse: collapse;">
           <tr><td style="padding: 8px 0; color: #6B7280;">Buyer</td><td style="padding: 8px 0; text-align: right; font-weight: 600;">${buyer.buyerName || 'N/A'}</td></tr>
+          ${accessoriesOnly ? '' : `
           <tr><td style="padding: 8px 0; color: #6B7280;">Device</td><td style="padding: 8px 0; text-align: right; font-weight: 600;">${deviceTitle}</td></tr>
           <tr><td style="padding: 8px 0; color: #6B7280;">IMEI</td><td style="padding: 8px 0; text-align: right; font-weight: 600;">${device.imei || 'N/A'}</td></tr>
-          <tr><td style="padding: 8px 0; color: #6B7280;">Sale Amount</td><td style="padding: 8px 0; text-align: right; font-weight: 600;">₹${sale.salePrice || '0'}</td></tr>
+          `}
+          ${accessories.length > 0 ? `
+          ${accessoriesOnly ? '' : `<tr><td style="padding: 8px 0; color: #6B7280;">Device Price</td><td style="padding: 8px 0; text-align: right; font-weight: 600;">${formatRupees(devicePrice)}</td></tr>`}
+          ${accessories.map(a => `<tr><td style="padding: 8px 0; color: #6B7280;">${escapeHtml(a.name)} × ${a.qty} @ ${formatRupees(a.price)}</td><td style="padding: 8px 0; text-align: right; font-weight: 600;">${formatRupees(accessoryLineTotal(a))}</td></tr>`).join('')}
+          ` : ''}
+          <tr><td style="padding: 8px 0; color: #6B7280; border-top: 1px solid #E5E7EB;">${accessories.length > 0 ? 'Total Amount' : 'Sale Amount'}</td><td style="padding: 8px 0; text-align: right; font-weight: 700; border-top: 1px solid #E5E7EB;">${formatRupees(totalAmount)}</td></tr>
           <tr><td style="padding: 8px 0; color: #6B7280;">Payment</td><td style="padding: 8px 0; text-align: right; font-weight: 600;">${paymentMethodDisplay}</td></tr>
           ${sale.transactionId ? `<tr><td style="padding: 8px 0; color: #6B7280;">Transaction ID</td><td style="padding: 8px 0; text-align: right; font-weight: 600;">${sale.transactionId}</td></tr>` : ''}
           ${sale.warranty ? `<tr><td style="padding: 8px 0; color: #6B7280;">Warranty</td><td style="padding: 8px 0; text-align: right; font-weight: 600;">${sale.warranty}</td></tr>` : ''}
@@ -181,8 +202,11 @@ Store: ${storeName}
 ${shopLines.join('\n')}
 
 Buyer: ${buyer.buyerName || 'N/A'}
-Device: ${deviceTitle}
-Sale Amount: ₹${sale.salePrice || '0'}
+${accessoriesOnly ? 'Items: Accessories only' : `Device: ${deviceTitle}`}${accessories.length > 0 ? `${accessoriesOnly ? '' : `
+Device Price: ${formatRupees(devicePrice)}`}
+Accessories: ${accessoriesSummary(accessories)}
+Total Amount: ${formatRupees(totalAmount)}` : `
+Sale Amount: ${formatRupees(totalAmount)}`}
 Payment: ${paymentMethodDisplay}
       `.trim();
 
@@ -303,19 +327,44 @@ Payment: ${paymentMethodDisplay}
                 <Text style={styles.invoiceValue}>{buyer.buyerName || 'N/A'}</Text>
               </View>
 
-              <View style={styles.invoiceDetailRow}>
-                <Text style={styles.invoiceLabel}>Device</Text>
-                <Text style={styles.invoiceValue}>{deviceTitle}</Text>
-              </View>
+              {!accessoriesOnly && (
+                <>
+                  <View style={styles.invoiceDetailRow}>
+                    <Text style={styles.invoiceLabel}>Device</Text>
+                    <Text style={styles.invoiceValue}>{deviceTitle}</Text>
+                  </View>
+
+                  <View style={styles.invoiceDetailRow}>
+                    <Text style={styles.invoiceLabel}>IMEI</Text>
+                    <Text style={styles.invoiceValue}>{device.imei || 'N/A'}</Text>
+                  </View>
+                </>
+              )}
+
+              {accessories.length > 0 ? (
+                <>
+                  {!accessoriesOnly && (
+                    <View style={styles.invoiceDetailRow}>
+                      <Text style={styles.invoiceLabel}>Device Price</Text>
+                      <Text style={styles.invoiceValue}>{formatRupees(devicePrice)}</Text>
+                    </View>
+                  )}
+                  {accessories.map(a => (
+                    <View key={a.key || a.name} style={styles.invoiceDetailRow}>
+                      <Text style={styles.invoiceLabel}>
+                        {a.name} × {a.qty}
+                      </Text>
+                      <Text style={styles.invoiceValue}>{formatRupees(accessoryLineTotal(a))}</Text>
+                    </View>
+                  ))}
+                </>
+              ) : null}
 
               <View style={styles.invoiceDetailRow}>
-                <Text style={styles.invoiceLabel}>IMEI</Text>
-                <Text style={styles.invoiceValue}>{device.imei || 'N/A'}</Text>
-              </View>
-
-              <View style={styles.invoiceDetailRow}>
-                <Text style={styles.invoiceLabel}>Sale Amount</Text>
-                <Text style={styles.invoiceValue}>₹{sale.salePrice || '0'}</Text>
+                <Text style={styles.invoiceLabel}>
+                  {accessories.length > 0 ? 'Total Amount' : 'Sale Amount'}
+                </Text>
+                <Text style={styles.invoiceValue}>{formatRupees(totalAmount)}</Text>
               </View>
 
               <View style={styles.invoiceDetailRow}>

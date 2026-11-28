@@ -1,6 +1,7 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import { ENDPOINTS } from '../../Constants/config';
 import { postJson } from './authSlice';
+import { parseWarranty } from '../../utils/jobWarranty';
 
 // POST /public_app/create_job_sheet_customer — creates the customer record
 // up front, on step 1's Continue. payload: { customer_name, customer_number,
@@ -32,7 +33,7 @@ export const createJobSheetCustomer = createAsyncThunk(
 // { member_id, customer_id, device_brand, device_model, imei1, imei2, color,
 // storage, screen, body, camera, speaker, chargingpoint, batterey,
 // repair_category, problem_description, estimated_cost, estimated_delivery,
-// devicelock, frontimage, backimage, damageimage } — built by step 7 from
+// service_warranty, spare_warranty, devicelock, frontimage, backimage, damageimage } — built by step 7 from
 // the accumulated draft (see createJobSheetStep7.jsx).
 export const createJobSheet = createAsyncThunk(
   'jobSheet/create',
@@ -144,6 +145,8 @@ export const jobToDraft = (job, { photoUri } = {}) => {
   if (lockType === 'none') unlockValue = '';
 
   const delivery = String(j.estimated_delivery || '').trim();
+  const serviceWarranty = parseWarranty(j.service_warranty);
+  const spareWarranty = parseWarranty(j.spare_warranty);
 
   return {
     editJob: {
@@ -176,6 +179,10 @@ export const jobToDraft = (job, { photoUri } = {}) => {
         j.estimated_cost !== null && j.estimated_cost !== undefined ? String(j.estimated_cost) : '',
       estimated_delivery: null,
       estimated_delivery_text: /^\d{4}-\d{2}-\d{2}/.test(delivery) ? delivery.slice(0, 10) : '',
+      service_warranty_on: serviceWarranty.on,
+      service_warranty_period: serviceWarranty.period,
+      spare_warranty_on: spareWarranty.on,
+      spare_warranty_period: spareWarranty.period,
     },
     access: {
       lock_type: lockType,

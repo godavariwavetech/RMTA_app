@@ -27,7 +27,11 @@ import { ENDPOINTS } from '../../Constants/config';
 import { postJson } from '../../redux/slices/authSlice';
 import useRefresh from '../../utils/useRefresh';
 import PdfSizeModal from '../../Components/PdfSizeModal';
-import { shareJobSheetPdf } from '../../utils/jobSheetPdf';
+import {
+  shareJobSheetPdf,
+  shareReceiptPdf,
+  askSendReadyToDeliver,
+} from '../../utils/jobSheetPdf';
 import { useMemberProfile } from '../../utils/useAccountProfile';
 import { canAccessTechnicianMenu } from '../../utils/technicianPermissions';
 
@@ -46,6 +50,10 @@ const STATUS_META = {
 // Status 3 is handed over; status 4 is returned without repair.
 const isJobCompleted = job =>
   [3, 4].includes(Number(job.completed_status)) || job.status === 'completed';
+
+// Repair finished (status 2) but not yet handed over: the handset is ready to deliver.
+const isJobReady = job =>
+  !isJobCompleted(job) && (Number(job.completed_status) === 2 || job.status === 'ready');
 
 // Matches the Home screen's "Jobs today" count: created today, any status.
 const isJobToday = job => {
@@ -77,10 +85,29 @@ export default function JobSheetList({ onNavigate, initialFilter }) {
   const [pdfJob, setPdfJob] = useState(null); // job waiting for a size choice
   const [pdfBusyId, setPdfBusyId] = useState(null); // job whose PDF is being made
 
+  // A finished job shares its receipt (amount received, job done) instead of the job
+  // sheet made when the device came in. The list row may not carry the final amount,
+  // so the full record is fetched first.
+  const withDetails = async job => {
+    try {
+      const { response, data } = await postJson(ENDPOINTS.JOB_SHEET_DETAILS, { job_id: job.id });
+      const record = response.ok && data && (Array.isArray(data.data) ? data.data[0] : data.data);
+      if (!record || typeof record !== 'object') return job;
+      const filled = Object.fromEntries(
+        Object.entries(record).filter(([, v]) => v !== undefined && v !== null && v !== ''),
+      );
+      return { ...job, ...filled };
+    } catch (e) {
+      return job;
+    }
+  };
+
   const sharePdf = async (job, sizeKey) => {
     setPdfBusyId(job.id);
     try {
-      const result = await shareJobSheetPdf(job, sizeKey, shopProfile);
+      const result = isJobCompleted(job)
+        ? await shareReceiptPdf(await withDetails(job), sizeKey, shopProfile)
+        : await shareJobSheetPdf(job, sizeKey, shopProfile);
       if (result.saved) Alert.alert('PDF saved', `Saved to:\n${result.filePath}`);
     } catch (err) {
       Alert.alert('Could not create PDF', err.message || 'Please try again.');
@@ -202,7 +229,7 @@ export default function JobSheetList({ onNavigate, initialFilter }) {
     if (filterId === 'today') return isJobToday(job);
     if (filterId === 'active') return job.status === 'open' || job.status === 'draft';
     if (filterId === 'inprogress') return job.status === 'in_progress';
-    if (filterId === 'ready') return job.status === 'ready';
+    if (filterId === 'ready') return isJobReady(job);
     if (filterId === 'completed') return false;
     return true;
   };
@@ -296,7 +323,11 @@ export default function JobSheetList({ onNavigate, initialFilter }) {
             onPress={() => setPdfJob(summaryOf())}
           >
             <Text style={styles.jobPdfActionText}>
-              {pdfBusyId === item.id ? 'Creating PDF…' : '📄  Share job sheet PDF'}
+              {pdfBusyId === item.id
+                ? 'Creating PDF…'
+                : completed
+                ? '🧾  Share receipt PDF'
+                : '📄  Share job sheet PDF'}
             </Text>
             {pdfBusyId === item.id ? (
               <ActivityIndicator size="small" color={Colors.secondary} />
@@ -304,6 +335,17 @@ export default function JobSheetList({ onNavigate, initialFilter }) {
               <Text style={styles.jobPdfArrow}>›</Text>
             )}
           </TouchableOpacity>
+
+          {isJobReady(item) && (
+            <TouchableOpacity
+              style={styles.jobPdfAction}
+              activeOpacity={0.8}
+              onPress={async () => askSendReadyToDeliver(await withDetails(summaryOf()), shopProfile)}
+            >
+              <Text style={styles.jobPdfActionText}>📲  Send "ready to deliver" to customer</Text>
+              <Text style={styles.jobPdfArrow}>›</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     );

@@ -30,6 +30,10 @@ const fmtDate = v => {
 
 const cap = s => (s ? s.charAt(0).toUpperCase() + s.slice(1) : '');
 
+// The shop owner's login role is 'admin' on the server; it is shown as "Union Member".
+const roleLabel = s =>
+  /^\s*admin(istrator)?\s*$/i.test(String(s || '')) ? 'Union Member' : s;
+
 // Member identity card (name, role, phone numbers, union id, blood group, shop,
 // validity, address). Used for the logged-in member (My Digital ID) and for a
 // scanned member (QR result). `member` can use either naming style: the
@@ -40,9 +44,10 @@ export default function MemberIdentityCard({ member = {} }) {
   const m = member || {};
   const name = first(m.full_name, m.name);
   const shop = first(m.shop_name, m.shop);
-  const designation =
+  const designation = roleLabel(
     first(m.designation, m.position, m.role_name, m.member_role) ||
-    (m.role ? cap(String(m.role)) : '');
+      (m.role ? cap(String(m.role)) : ''),
+  );
   const address = first(m.address)
     ? [m.address, m.city, m.state].filter(Boolean).join(', ')
     : [m.city, m.state].filter(Boolean).join(', ');

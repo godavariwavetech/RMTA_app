@@ -25,6 +25,7 @@ import BottomNav from '../../Components/BottomNav';
 import { getJson, logoutUser } from '../../redux/slices/authSlice';
 import { BASE_URL, ENDPOINTS } from '../../Constants/config';
 import { confirmAction, showAppModal } from '../../utils/appModal';
+import { shopInfoFrom } from '../../utils/shopInfo';
 
 export default function TechnicianProfileScreen({ onNavigate }) {
   const { t, language } = useI18n();
@@ -71,6 +72,17 @@ export default function TechnicianProfileScreen({ onNavigate }) {
   const techShop = d.shop_name || '';
   const techLeader = d.leader_name || '';
   const techLocation = [d.city, d.state].filter(Boolean).join(', ');
+  // GST / RC number given at registration (printed on invoices and job sheets).
+  // Staff logins have none of their own; their shop's GST shows in the shop card.
+  const techGst = isStaff ? '' : shopInfoFrom({ ...user, ...d }).gst;
+  const adminGst = shopInfoFrom(adminProfile).gst;
+  const yourDetails = [
+    [t('mobile'), techMobile],
+    [t('shop'), techShop],
+    ['GST / RC No', techGst],
+    ['Leader', techLeader],
+    [t('location'), techLocation],
+  ].filter(([, value]) => !!value);
   // Show the member code only. member_id is the internal database id (a different
   // value), so it is never shown in its place; with no code the line is hidden.
   const techMemberCode = d.member_code ? `Member code: ${d.member_code}` : '';
@@ -251,23 +263,11 @@ export default function TechnicianProfileScreen({ onNavigate }) {
           </View>
 
           {/* Your Details Section: only what the account actually has */}
-          {[
-            [t('mobile'), techMobile],
-            [t('shop'), techShop],
-            ['Leader', techLeader],
-            [t('location'), techLocation],
-          ].filter(([, value]) => !!value).length > 0 && (
+          {yourDetails.length > 0 && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>{t('yourDetails')}</Text>
               <View style={styles.detailsCard}>
-                {[
-                  [t('mobile'), techMobile],
-                  [t('shop'), techShop],
-                  ['Leader', techLeader],
-                  [t('location'), techLocation],
-                ]
-                  .filter(([, value]) => !!value)
-                  .map(([label, value], idx, rows) => (
+                {yourDetails.map(([label, value], idx, rows) => (
                     <View key={label}>
                       <View style={styles.detailItem}>
                         <Text style={styles.detailLabel}>{label}</Text>
@@ -290,6 +290,7 @@ export default function TechnicianProfileScreen({ onNavigate }) {
                 {[
                   ['Owner', adminProfile.full_name],
                   ['Mobile', adminProfile.mobile],
+                  ['GST / RC No', adminGst],
                   [
                     'Location',
                     [adminProfile.address, adminProfile.city, adminProfile.state].filter(Boolean).join(', '),
